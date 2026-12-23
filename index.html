@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yurak Animatsiyasi</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #000;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      cursor: grab;
+      user-select: none;
+    }
+
+    body:active {
+      cursor: grabbing;
+    }
+
+    canvas {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+
+    /* Yurak shakli uchun yashirin SVG */
+    svg {
+      display: none;
+    }
+
+    /* Yurak ichidagi yozuv */
+    .love-text {
+      position: absolute;
+      color: #ffb6c1;
+      font-size: 2.5rem;
+      font-weight: bold;
+      letter-spacing: 2px;
+      text-shadow: 0 0 15px rgba(238, 82, 130, 0.9), 0 0 30px rgba(238, 82, 130, 0.6);
+      pointer-events: none;
+      opacity: 0;
+      animation: fadeInText 3s ease-in-out forwards;
+      animation-delay: 1s;
+      z-index: 10;
+      text-align: center;
+    }
+
+    @keyframes fadeInText {
+      from {
+        opacity: 0;
+        transform: scale(0.8);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .hint {
+      position: absolute;
+      bottom: 20px;
+      color: rgba(255, 255, 255, 0.5);
+      font-size: 0.9rem;
+      pointer-events: none;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Yurak ichidagi ruscha yozuv -->
+  <div class="love-text">Я тебя люблю Айажаним</div>
+  <div class="hint">Sichqonchani bosib yuqoriga-pastga torting (X o'qi bo'ylab aylantirish)</div>
+
+  <!-- Yurak konturi (zarrachalar shu chiziq bo'ylab yig'iladi) -->
+  <svg viewBox="0 0 600 552">
+    <path d="M300,107.77C284.68,55.67,239.76,0,162.31,0,64.83,0,0,82.08,0,171.71c0,.48,0,.95,0,1.43-.52,19.5,0,217.94,299.87,379.69v0l0,0,.05,0,0,0,0,0v0C600,391.08,600.48,192.64,600,173.14c0-.48,0-.95,0-1.43C600,82.08,535.17,0,437.69,0,360.24,0,315.32,55.67,300,107.77" />
+  </svg>
+
+  <!-- Three.js va GSAP kutubxonalari -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+  <script>
+    console.clear();
+
+    // 1. Sahna va kamera yaratish
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(
+      75,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      5000
+    );
+    camera.position.z = 500;
+
+    // 2. Renderer (chizuvchi)
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio > 1 ? 2 : 1);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // 3. GSAP animatsiya timeline
+    const tl = gsap.timeline({
+      repeat: -1,
+      yoyo: true
+    });
+
+    // 4. SVG yo'li bo'ylab zarrachalar (particles) yaratish
+    const path = document.querySelector("path");
+    const length = path.getTotalLength();
+    const vertices = [];
+
+    for (let i = 0; i < length; i += 0.1) {
+      const point = path.getPointAtLength(i);
+      const vector = new THREE.Vector3(point.x, -point.y, 0);
+      vector.x += (Math.random() - 0.5) * 30;
+      vector.y += (Math.random() - 0.5) * 30;
+      vector.z += (Math.random() - 0.5) * 70;
+      vertices.push(vector);
+
+      // Har bir nuqta uchun animatsiya
+      tl.from(
+        vector,
+        {
+          x: 600 / 2, // Yurakning X markazi
+          y: -552 / 2, // Yurakning Y markazi
+          z: 0,
+          ease: "power2.inOut",
+          duration: "random(2, 5)"
+        },
+        i * 0.002
+      );
+    }
+
+    // 5. Zarrachalar geometriyasi va materiali
+    const geometry = new THREE.BufferGeometry().setFromPoints(vertices);
+    const material = new THREE.PointsMaterial({
+      color: 0xee5282,
+      blending: THREE.AdditiveBlending,
+      size: 3,
+      transparent: true
+    });
+
+    const particles = new THREE.Points(geometry, material);
+    // Yurakni markazga keltirish
+    particles.position.x -= 600 / 2;
+    particles.position.y += 552 / 2;
+
+    // Aylantirish qulay bo'lishi uchun alohida guruh (pivot) yaratamiz
+    const heartGroup = new THREE.Group();
+    heartGroup.add(particles);
+    scene.add(heartGroup);
+
+    // 6. Sichqoncha va touch orqali X o'qi bo'ylab aylantirish
+    let isDragging = false;
+    let previousMouseY = 0;
+    let targetRotationX = 0;
+
+    function startDrag(y) {
+      isDragging = true;
+      previousMouseY = y;
+    }
+
+    function moveDrag(y) {
+      if (!isDragging) return;
+      const deltaY = y - previousMouseY;
+      targetRotationX += deltaY * 0.01;
+      previousMouseY = y;
+    }
+
+    function endDrag() {
+      isDragging = false;
+    }
+
+    // Sichqoncha hodisalari
+    window.addEventListener("mousedown", (e) => startDrag(e.clientY));
+    window.addEventListener("mousemove", (e) => moveDrag(e.clientY));
+    window.addEventListener("mouseup", endDrag);
+
+    // Sensorli ekran (telefon) hodisalari
+    window.addEventListener("touchstart", (e) => startDrag(e.touches[0].clientY));
+    window.addEventListener("touchmove", (e) => moveDrag(e.touches[0].clientY));
+    window.addEventListener("touchend", endDrag);
+
+    // 7. Render sikli (har kadrda yangilash)
+    function render() {
+      requestAnimationFrame(render);
+      geometry.setFromPoints(vertices);
+
+      // X o'qi bo'ylab silliq aylanish
+      heartGroup.rotation.x += (targetRotationX - heartGroup.rotation.x) * 0.1;
+
+      renderer.render(scene, camera);
+    }
+
+    // 8. Oyna o'lchami o'zgarganda moslashish
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    render();
+  </script>
+</body>
+</html>
